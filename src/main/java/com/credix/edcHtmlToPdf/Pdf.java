@@ -123,6 +123,7 @@ public class Pdf {
 			Logger logger = new Logger();
 			logger.write("Ocurrió un error en " + name + ": " + e.getMessage(), 1);
 			System.out.println("Ocurrió un error: " + e);
+			e.printStackTrace();
 		}
 
 	}
