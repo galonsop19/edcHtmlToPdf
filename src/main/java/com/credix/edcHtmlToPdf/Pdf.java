@@ -776,7 +776,7 @@ public class Pdf {
 			newContent="</tbody></table><br><br><table class='edc'><tbody class='edc'>"+newContent;
 		}
 		try {
-		modifyHtml(getTagIndexEnd(tagContent,"tr", lastLine),newContent);
+			modifyHtml(getTagIndexEnd(tagContent,"tr", lastLine),newContent);
 		} catch (IllegalStateException e) {
 			System.out.println("DEBUG searchHeader: No se encontró match para lastLine=[" + lastLine + "]");
 			return false;
