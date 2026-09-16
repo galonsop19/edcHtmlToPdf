@@ -59,7 +59,7 @@ public class Functions {
 		ArrayList<String> returnFiles = new ArrayList<String>();
 		for (int x = 0; x < files.length; x++) {
 			File file = new File(directory + "/" + files[x]);
-			if (file.isFile()) {
+			if (file.isFile() && files[x].endsWith(".html") && !files[x].equals("desktop.ini")) {
 				returnFiles.add(files[x]);
 			}
 		}

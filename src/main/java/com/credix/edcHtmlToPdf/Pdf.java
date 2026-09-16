@@ -3,28 +3,36 @@
 package com.credix.edcHtmlToPdf;
 
 
-import com.fasterxml.jackson.databind.util.LinkedNode;
-import com.itextpdf.html2pdf.ConverterProperties;
-import com.credix.edcHtmlToPdf.constants.EdcConstants.*;
-import com.itextpdf.html2pdf.HtmlConverter;
-import com.itextpdf.kernel.font.PdfFontFactory;
-import com.itextpdf.kernel.geom.PageSize;
-import com.itextpdf.kernel.pdf.*;
-import com.itextpdf.kernel.pdf.canvas.PdfCanvas;
-import com.itextpdf.kernel.pdf.canvas.parser.PdfTextExtractor;
-import com.itextpdf.layout.Document;
-import java.text.SimpleDateFormat;
-import java.time.LocalDate;
-import java.util.*;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
+import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import static com.credix.edcHtmlToPdf.constants.EdcConstants.*;
+import static com.credix.edcHtmlToPdf.constants.EdcConstants.INTEREST_KEYWORDS;
+import static com.credix.edcHtmlToPdf.constants.EdcConstants.PRODUCTS;
+import static com.credix.edcHtmlToPdf.constants.EdcConstants.SUMMARY_SECTIONS;
+import static com.credix.edcHtmlToPdf.constants.EdcConstants.TAG_DIV;
+import static com.credix.edcHtmlToPdf.constants.EdcConstants.TOP_LEVEL_SECTIONS;
+import com.itextpdf.html2pdf.ConverterProperties;
+import com.itextpdf.html2pdf.HtmlConverter;
+import com.itextpdf.kernel.font.PdfFontFactory;
+import com.itextpdf.kernel.geom.PageSize;
+import com.itextpdf.kernel.pdf.PdfDocument;
+import com.itextpdf.kernel.pdf.PdfDocumentInfo;
+import com.itextpdf.kernel.pdf.PdfPage;
+import com.itextpdf.kernel.pdf.PdfReader;
+import com.itextpdf.kernel.pdf.PdfWriter;
+import com.itextpdf.kernel.pdf.canvas.PdfCanvas;
+import com.itextpdf.kernel.pdf.canvas.parser.PdfTextExtractor;
+import com.itextpdf.layout.Document;
 
 public class Pdf {
 
@@ -705,6 +713,9 @@ public class Pdf {
 		if (matcher==null){
 			return false;
 		}
+		if (!matcher.find()){
+			return false;
+		}
 		if (tagContent.contains("<th")){
 			if (newContent!=""){
 				modifyHtml(index,br);
@@ -763,7 +774,12 @@ public class Pdf {
 		if (newContent.contains("Desglose")){
 			newContent="</tbody></table><br><br><table class='edc'><tbody class='edc'>"+newContent;
 		}
+		try {
 		modifyHtml(getTagIndexEnd(tagContent,"tr", lastLine),newContent);
+		} catch (IllegalStateException e) {
+			System.out.println("DEBUG searchHeader: No se encontró match para lastLine=[" + lastLine + "]");
+			return false;
+		}
 
 		return true;
 
@@ -1699,6 +1715,7 @@ public class Pdf {
 
 
 		Matcher matcher = extratorMatcher(module);
+		boolean found = false;
 		while (matcher.find()) {
 			String moduleAux = matcher.group(1);
 			if (moduleAux.equals(tag)) {
