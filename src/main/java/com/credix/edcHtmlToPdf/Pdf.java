@@ -208,23 +208,13 @@ public class Pdf {
 		if(getI()==getNumberPages()-1){
 			int num=findText("Aspectos destacados", getPageText().split("\\n"));
 			if (num>0){
-				String newContent="";
-				if (num<=12){
-					num+=2;
-				}
-				else if (num>12 && num<=32){
-					num-=2;
-				}
-				else if (num>=32){
-					num-=4;
-				}
-
-				for (int i = 0; i < num; i++) {
-					newContent+= "<br><b/>";
-				}
 					String tagContent = getTagContentMatch(extratorMatcher("div"),"Aspectos destacados" );
 					String module = extratorModule(tagContent, "section","");
-					modifyHtml(getTagIndexStart(module,"section", ""), newContent);
+					int indexSeccion = getTagIndexStart(module,"section", "");
+					// Cantidad minima de <br> que pasa la seccion completa a la pagina siguiente,
+					// medida sobre el PDF real (antes era un calculo fijo segun "num")
+					String newContent = brsParaMoverAspectos(getHtml(), indexSeccion, getI(), num);
+					modifyHtml(indexSeccion, newContent);
 					updatePdf();
 					return;
 				}
@@ -1938,6 +1928,109 @@ public class Pdf {
 			pdfDocument.close();
 		}
 
+	}
+
+	// ------------------------------------------------------------------
+	// Mover "Aspectos destacados" a la pagina siguiente con los <br> justos
+	// ------------------------------------------------------------------
+	private static final String BR_ASPECTOS = "<br><b/>";
+	/** Alto aproximado de un BR_ASPECTOS en puntos, aprendido en la primera medicion. */
+	private static volatile float brPuntos = -1f;
+	/** Correccion aprendida entre el calculo y la cantidad real necesaria. */
+	private static volatile int ajusteBr = 0;
+
+	/** Calculo anterior, se usa solo si no se puede medir el PDF. */
+	private static int brsHeuristica(int num) {
+		if (num <= 12) return num + 2;
+		if (num <= 32) return num - 2;
+		return num - 4;
+	}
+
+	private static String repetirBr(int n) {
+		StringBuilder sb = new StringBuilder();
+		for (int k = 0; k < n; k++) sb.append(BR_ASPECTOS);
+		return sb.toString();
+	}
+
+	/**
+	 * Devuelve los <br> minimos para que el titulo "Aspectos destacados" deje la pagina indicada.
+	 * Genera el PDF en memoria con distintas cantidades y mide donde queda el titulo.
+	 */
+	private String brsParaMoverAspectos(String html, int index, int pagina, int numHeuristico) {
+		try {
+			float[] base = posicionAspectos(html, index, 0);
+			if (base == null || (int) base[0] != pagina) {
+				return repetirBr(brsHeuristica(numHeuristico));
+			}
+			if (brPuntos <= 0) {
+				float[] diez = posicionAspectos(html, index, 10);
+				if (diez != null && (int) diez[0] == pagina && base[1] > diez[1]) {
+					brPuntos = (base[1] - diez[1]) / 10f;
+				}
+			}
+			int calculo = brPuntos > 0 ? (int) Math.ceil(base[1] / brPuntos) : brsHeuristica(numHeuristico);
+			int n = Math.max(0, calculo + ajusteBr);
+			int intentos = 0;
+			if (mueveAspectos(html, index, n, pagina)) {
+				while (n > 0 && intentos++ < 60 && mueveAspectos(html, index, n - 1, pagina)) {
+					n--;
+				}
+			} else {
+				do {
+					n++;
+				} while (intentos++ < 120 && !mueveAspectos(html, index, n, pagina));
+			}
+			if (brPuntos > 0) {
+				ajusteBr = n - calculo;
+			}
+			return repetirBr(n);
+		} catch (Exception e) {
+			System.out.println("No se pudo medir Aspectos destacados en " + getName() + ": " + e.getMessage());
+			return repetirBr(brsHeuristica(numHeuristico));
+		}
+	}
+
+	private boolean mueveAspectos(String html, int index, int n, int pagina) throws IOException {
+		float[] pos = posicionAspectos(html, index, n);
+		return pos != null && (int) pos[0] > pagina;
+	}
+
+	/** Pagina y altura (y) del titulo "Aspectos destacados" con n <br> antes de la seccion. */
+	private float[] posicionAspectos(String html, int index, int n) throws IOException {
+		String prueba = html.substring(0, index) + repetirBr(n) + html.substring(index);
+		java.io.ByteArrayOutputStream salida = new java.io.ByteArrayOutputStream();
+		propertiesPdf(new PdfWriter(salida), prueba);
+		try (PdfDocument doc = new PdfDocument(new PdfReader(new java.io.ByteArrayInputStream(salida.toByteArray())))) {
+			for (int p = 1; p <= doc.getNumberOfPages(); p++) {
+				final java.util.TreeMap<Float, StringBuilder> lineas = new java.util.TreeMap<>();
+				com.itextpdf.kernel.pdf.canvas.parser.listener.IEventListener oyente =
+						new com.itextpdf.kernel.pdf.canvas.parser.listener.IEventListener() {
+					public void eventOccurred(com.itextpdf.kernel.pdf.canvas.parser.data.IEventData datos,
+											  com.itextpdf.kernel.pdf.canvas.parser.EventType tipo) {
+						if (tipo != com.itextpdf.kernel.pdf.canvas.parser.EventType.RENDER_TEXT) return;
+						com.itextpdf.kernel.pdf.canvas.parser.data.TextRenderInfo info =
+								(com.itextpdf.kernel.pdf.canvas.parser.data.TextRenderInfo) datos;
+						float y = Math.round(info.getBaseline().getStartPoint().get(1));
+						StringBuilder linea = lineas.get(y);
+						if (linea == null) {
+							linea = new StringBuilder();
+							lineas.put(y, linea);
+						}
+						linea.append(info.getText());
+					}
+					public Set<com.itextpdf.kernel.pdf.canvas.parser.EventType> getSupportedEvents() {
+						return null;
+					}
+				};
+				new com.itextpdf.kernel.pdf.canvas.parser.PdfCanvasProcessor(oyente).processPageContent(doc.getPage(p));
+				for (java.util.Map.Entry<Float, StringBuilder> linea : lineas.entrySet()) {
+					if (linea.getValue().toString().replaceAll("\\s+", "").contains("Aspectosdestacados")) {
+						return new float[]{p, linea.getKey()};
+					}
+				}
+			}
+		}
+		return null;
 	}
 
 	public void updatePdf() {
