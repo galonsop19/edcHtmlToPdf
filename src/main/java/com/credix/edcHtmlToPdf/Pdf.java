@@ -144,7 +144,8 @@ public class Pdf {
 
 			}
 
-			if (readerLastline(pageText).contains("de cuenta.")&& i== numberOfPages) {
+			// La ultima pagina no tiene siguiente: no hay corte que ajustar, sin importar con que texto termine
+			if (i == numberOfPages) {
 				updatePdf();
 				return;
 			}
@@ -705,9 +706,7 @@ public class Pdf {
 		if (matcher==null){
 			return false;
 		}
-		if (!matcher.find()){
-			return false;
-		}
+		// getReversedMatcher ya queda posicionado en la fila anterior: otro find() se la saltaria
 		if (tagContent.contains("<th")){
 			if (newContent!=""){
 				modifyHtml(index,br);
@@ -1771,7 +1770,7 @@ public class Pdf {
 			return reversedMatcher;
 		} else {
 
-			return pattern.matcher("");
+			return null;
 		}
 	}
 	private int countRowsInTable(String tag, String module, String tagContent) {
